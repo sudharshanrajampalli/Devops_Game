@@ -1,5 +1,7 @@
 # DevOps quest
 
+"https://devopsgame.vercel.app/" 
+
 Game-style DevOps learning in one page. Plain HTML, CSS and JavaScript.
 
 - Play: open `index.html` (it loads js-yaml and fonts from the internet).
@@ -31,3 +33,6 @@ Inside Ubuntu (WSL), from this folder: `docker compose up -d --build`, then open
 Stop it with `docker compose down`. There is no sign-in yet, so it listens on this PC only.
 WSL stops Ubuntu when idle; `wsl -d Ubuntu --exec sleep infinity` keeps it running.
 `k8s/devops-quest.yaml` runs the same image on Kubernetes (not tried yet).
+
+
+
