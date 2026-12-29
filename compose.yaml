@@ -1,0 +1,13 @@
+# docker compose up -d --build     then open http://localhost:8080
+services:
+  game:
+    build: .
+    image: devops-quest:1.0
+    container_name: devops-quest
+    # Comes back after crashes and reboots, until you stop it yourself.
+    restart: unless-stopped
+    # This PC only: there is no sign-in yet.
+    ports:
+      - "127.0.0.1:8080:8080"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

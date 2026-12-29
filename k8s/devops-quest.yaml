@@ -1,0 +1,43 @@
+# The same game as a Kubernetes pod. Build the image first: docker build -t devops-quest:1.0 .
+#   kubectl apply -f k8s/devops-quest.yaml
+#   kubectl port-forward service/devops-quest 8080:80     then open http://localhost:8080
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devops-quest
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: devops-quest }
+  template:
+    metadata:
+      labels: { app: devops-quest }
+    spec:
+      containers:
+        - name: game
+          image: devops-quest:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /, port: 8080 }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-quest
+spec:
+  selector: { app: devops-quest }
+  ports:
+    - port: 80
+      targetPort: 8080
