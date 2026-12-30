@@ -1,7 +1,11 @@
-# Only the website goes to Vercel: apps, tests and tooling stay on this computer.
-*
-!index.html
-!engine
-!tools
-!content
-!vendor
+# Keep apps, tests and tooling out of the website. Everything else is served.
+/app
+/tests
+/build
+/dist
+/k8s
+/Dockerfile
+/compose.yaml
+/.dockerignore
+/.claude
+/README.md
