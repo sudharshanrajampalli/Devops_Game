@@ -197,6 +197,13 @@
           h('strong', {}, (i + 1) + '. ' + t.name), h('span', {}, t.tagline),
           meter(p.done, p.total), h('em', {}, p.done + ' of ' + p.total + ' tasks · ' + n + ' of 4 levels cleared')));
       })),
+      h('h2', {}, 'Live game'),
+      h('a', { class: 'card patrol-card', href: '#patrol' }, h('strong', {}, '🛡️ Pod Patrol'),
+        h('span', {}, 'A live cluster that keeps breaking: ten campaign levels and an endless night shift.'),
+        h('em', {}, state.best ? 'Best score ' + state.best : 'Play')),
+      h('a', { class: 'card patrol-card', href: '#rescue' }, h('strong', {}, '🐧 Server Rescue'),
+        h('span', {}, 'A live Linux server that keeps breaking: fix it with real commands and watch it in 3D.'),
+        h('em', {}, state.rescueBest ? 'Best score ' + state.rescueBest : 'Play')),
       h('h2', {}, 'Final project'),
       h('a', { class: 'card boss', href: '#final' }, h('strong', {}, FINAL.title),
         h('span', {}, finished === TOOLS.length ? 'Unlocked. Ship it.' : finished + ' of ' + TOOLS.length + ' tools completed. You can try it early.'),
@@ -258,26 +265,28 @@
     ));
   }
 
-  /* The winding path of tasks, ending at the boss. */
-  function levelMap(lv, at) {
-    var ROW = 116, count = lv.missions.length + 1, current = nextTask(lv), points = [];
+  /* A winding path of round buttons. nodes: { cls, href, face, title, foot }. */
+  function pathMap(nodes) {
+    var ROW = 116, count = nodes.length, points = [];
     function x(i) { return 50 + 30 * WAVE[i % WAVE.length]; }
     for (var i = 0; i < count; i++) points.push(x(i) + ',' + (i * ROW + 40));
     var trail = h('div', { class: 'trail', 'aria-hidden': 'true' });
     trail.innerHTML = '<svg viewBox="0 0 100 ' + count * ROW + '" preserveAspectRatio="none" width="100%" height="' + count * ROW + '"><polyline points="' + points.join(' ') + '"/></svg>';
-    function node(i, cls, href, face, title, foot) {
-      var locked = /locked/.test(cls);
+    return h('div', { class: 'map', style: 'height:' + count * ROW + 'px' }, trail, h('ol', {}, nodes.map(function (n, i) {
+      var locked = /locked/.test(n.cls);
       return h('li', { style: 'top:' + i * ROW + 'px;left:' + x(i) + '%' },
-        h(locked ? 'div' : 'a', { class: 'node ' + cls, href: locked ? null : href, title: title, 'aria-label': title + (locked ? ' (locked)' : '') },
-          h('b', {}, face), h('span', {}, title), foot));
-    }
-    var nodes = lv.missions.map(function (m, i) {
+        h(locked ? 'div' : 'a', { class: 'node ' + n.cls, href: locked ? null : n.href, title: n.title, 'aria-label': n.title + (locked ? ' (locked)' : '') },
+          h('b', {}, n.face), h('span', {}, n.title), n.foot));
+    })));
+  }
+  function levelMap(lv, at) {
+    var current = nextTask(lv), nodes = lv.missions.map(function (m, i) {
       var v = state.done[m.id], locked = !v && !state.free && current >= 0 && i > current;
       var cls = v ? 'done' : i === current ? 'current' : locked ? 'locked' : 'open';
-      return node(i, cls, '#' + at + '-task-' + i, locked ? '🔒' : i + 1, m.title, v ? starRow(stars(v)) : null);
+      return { cls: cls, href: '#' + at + '-task-' + i, face: locked ? '🔒' : i + 1, title: m.title, foot: v ? starRow(stars(v)) : null };
     });
-    nodes.push(node(count - 1, 'bossnode' + (state.done[lv.boss.id] ? ' done' : current < 0 ? ' current' : ''), '#' + at + '-boss', state.done[lv.boss.id] ? '🏆' : '👾', 'Boss: ' + lv.boss.title, null));
-    return h('div', { class: 'map', style: 'height:' + count * ROW + 'px' }, trail, h('ol', {}, nodes));
+    nodes.push({ cls: 'bossnode' + (state.done[lv.boss.id] ? ' done' : current < 0 ? ' current' : ''), href: '#' + at + '-boss', face: state.done[lv.boss.id] ? '🏆' : '👾', title: 'Boss: ' + lv.boss.title });
+    return pathMap(nodes);
   }
 
   function levelView(t, lv) {
@@ -499,6 +508,16 @@
         h('button', { type: 'button', class: 'word go', onclick: function () { var v = input.value; input.value = ''; run(v); } }, '▶ Run')
       ]);
     }
+    var sceneBox = h('div', { class: 'scene', hidden: true }), scene = null;
+    var type = t && (t.id === 'k8s' || t.id === 'docker' || t.id === 'linux') ? t.id : !t && m.setup && m.setup.k8s ? 'k8s' : null;
+    function closeScene() { if (scene) scene.stop(); scene = null; }
+    var sceneBtn = type ? h('button', { class: 'btn', 'aria-expanded': 'false', onclick: function () {
+      sceneBox.hidden = !sceneBox.hidden;
+      sceneBtn.setAttribute('aria-expanded', String(!sceneBox.hidden));
+      if (sceneBox.hidden) return closeScene();
+      scene = window.SCENE.view(sceneBox, { type: type, sim: function () { return sim; }, run: function (c) { run(c); } });
+    } }, '🧊 3D architecture') : null;
+    cleanup.push(closeScene);
     var tapBtn = !noHelp && m.solution ? h('button', { class: 'btn', onclick: openTiles }, '🧩 Build with taps') : null;
     cleanup.push(function () { clearInterval(ticking); });
     if (!noHelp && m.hints) {
@@ -521,15 +540,381 @@
           h('p', { class: 'story' }, m.story),
           clock,
           h('h2', {}, 'Goals'), goalList,
-          h('div', { class: 'actions' }, tapBtn, hintBtn, ansBtn, h('button', { class: 'btn', onclick: function () { reset(); input.focus(); } }, 'Restart')),
+          h('div', { class: 'actions' }, sceneBtn, tapBtn, hintBtn, ansBtn, h('button', { class: 'btn', onclick: function () { reset(); input.focus(); } }, 'Restart')),
           help),
         h('section', { class: 'term-wrap' },
-          hud,
+          sceneBox, hud,
           h('div', { class: 'term', onclick: function () { if (!String(window.getSelection())) input.focus({ preventScroll: true }); } }, log, form),
           keys, tray, editor, result))
     );
     reset();
     if (window.matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
+  }
+
+  /* ---------- Pod Patrol: a live cluster that keeps breaking ---------- */
+  function patrolHub() {
+    var P = window.PATROL, won = state.patrol || {}, current = 0;
+    while (current < P.LEVELS.length && won[current + 1]) current++;
+    var total = Object.keys(won).reduce(function (n, k) { return n + won[k]; }, 0);
+    var box = h('input', { type: 'checkbox', onchange: function () { state.free = box.checked; save(); route(); } });
+    box.checked = !!state.free;
+    view(h('div', { style: '--tool:var(--accent)' },
+      crumb('home', 'Pod Patrol'),
+      h('p', { class: 'lead' }, 'Keep a live Kubernetes cluster alive. Clear the campaign level by level, or see how long you last on the night shift.'),
+      h('a', { class: 'card patrol-card', href: '#patrol-shift' }, h('strong', {}, '🌙 Night shift (endless)'),
+        h('span', {}, 'The big cluster, every incident, faster and faster.'), h('em', {}, state.best ? 'Best score ' + state.best : 'Play')),
+      h('h2', {}, 'Campaign · ★ ' + total + ' of ' + P.LEVELS.length * 3),
+      h('label', { class: 'free' }, box, ' Unlock every level'),
+      pathMap(P.LEVELS.map(function (l, i) {
+        var got = won[i + 1], locked = !got && !state.free && i > current;
+        return { cls: got ? 'done' : i === current ? 'current' : locked ? 'locked' : 'open', href: '#patrol-' + (i + 1), face: locked ? '🔒' : i + 1,
+          title: l.name, foot: got ? starRow(got) : null };
+      }))
+    ));
+    var here = app.querySelector('.node.current');
+    if (here && current > 2) here.scrollIntoView({ block: 'center' });
+  }
+
+  function patrol(number) {
+    var P = window.PATROL, level = number ? P.LEVELS[number - 1] : null;
+    var sim = P.newSim(level ? level.big : true), active = [], health = 100, score = 0, fixed = 0, spawned = 0, combo = 0, clock = 0, next = 3, timer = null, over = false, paused = true;
+    var bar = h('i', {}), stats = h('div', { class: 'patrol-stats' }), alerts = h('div', { class: 'alerts', 'aria-live': 'polite' });
+    var log = h('div', { class: 'log', role: 'log', 'aria-live': 'polite' });
+    var input = h('input', { type: 'text', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Command', placeholder: 'kubectl get pods' });
+    var start = h('button', { class: 'btn primary', onclick: function () { if (over) return route(); paused = !paused; drawAlerts(); draw(); } });
+
+    /* The picture of the cluster. It is updated in place, so that its animations keep running. */
+    var flows = {}, cluster = h('div', { class: 'cluster' }), racks = {}, chips = {};
+    var traffic = h('div', { class: 'traffic' }, Object.keys(sim.patrolCore).filter(function (n) { return n === 'web' || n === 'shop'; }).map(function (name) {
+      var note = h('em', {}), pipe = h('div', { class: 'pipe', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map(function (i) { return h('i', { style: 'animation-delay:' + i * 0.36 + 's' }); }));
+      var row = h('div', { class: 'flow' }, h('span', {}, '👥 → ' + name), pipe, note);
+      flows[name] = { row: row, note: note };
+      return row;
+    }));
+    function rack(id, label) {
+      if (racks[id]) return racks[id];
+      var title = h('strong', {}), pods = h('div', { class: 'slots-pods' });
+      var el = h('div', { class: 'rack' }, h('span', { class: 'leds', 'aria-hidden': 'true' }, h('i', {}), h('i', {}), h('i', {})), title, pods);
+      cluster.appendChild(el);
+      return (racks[id] = { el: el, title: title, pods: pods });
+    }
+    function chip(p) {
+      var c = chips[p.name];
+      if (!c) {
+        var name = h('b', {}), status = h('small', {});
+        var el = h('button', { type: 'button', onclick: function () { run('kubectl describe pod ' + p.name); } }, name, status);
+        c = chips[p.name] = { el: el, name: name, status: status };
+      }
+      var cls = 'pod ' + (p.ready ? 'up' : p.status === 'Pending' ? 'wait' : 'down') + (p.deploy === 'miner' ? ' intruder' : '');
+      if (c.el.className !== cls) c.el.className = cls;
+      c.name.textContent = p.deploy || p.name;
+      c.status.textContent = p.ready ? 'Running' : p.status;
+      c.el.title = p.name + ' ' + p.status;
+      c.el.setAttribute('aria-label', p.name + ' ' + p.status);
+      return c.el;
+    }
+    function drawCluster() {
+      var pods = sim.kpods('default'), seen = {};
+      var nodes = ['node-1', 'node-2', 'node-3', 'node-4'].filter(function (n) { return sim.kget('Node', n); });
+      Object.keys(racks).forEach(function (id) { if (id !== 'waiting' && nodes.indexOf(id) < 0) { racks[id].el.remove(); delete racks[id]; } });
+      nodes.concat('waiting').forEach(function (id) {
+        var waiting = id === 'waiting', here = pods.filter(function (p) { return waiting ? !p.node : p.node === id; });
+        var r = rack(id);
+        var off = !waiting && sim.kget('Node', id).spec.unschedulable, sick = waiting || active.some(function (a) { return a.about === id; });
+        r.el.className = 'rack' + (sick ? ' sick' : '') + (off ? ' off' : '') + (waiting ? ' waiting' : '');
+        r.el.hidden = waiting && !here.length;
+        r.title.textContent = waiting ? 'Not scheduled' : id + (off ? ' (cordoned)' : sick ? ' ⚠' : '');
+        here.forEach(function (p, i) {
+          seen[p.name] = 1;
+          var el = chip(p);
+          if (r.pods.children[i] !== el) r.pods.insertBefore(el, r.pods.children[i] || null);
+        });
+      });
+      Object.keys(chips).forEach(function (n) { if (!seen[n]) { chips[n].el.remove(); delete chips[n]; } });
+      Object.keys(flows).forEach(function (name) {
+        var ready = pods.filter(function (p) { return p.deploy === name && p.ready; }).length;
+        var need = sim.patrolCore[name];
+        active.forEach(function (a) { if (a.about === name && a.x.id.indexOf('spike') >= 0) need = a.x.id === 'spike' ? 6 : 5; });
+        var routed = sim.endpoints(name).length > 0, pct = routed ? Math.min(100, Math.round(100 * ready / need)) : 0;
+        flows[name].row.className = 'flow ' + (pct === 100 ? 'ok' : pct ? 'slow' : 'cut') + (paused ? ' still' : '');
+        flows[name].note.textContent = pct + '% served';
+      });
+    }
+
+    var floor = h('div', { class: 'stagefloor' }, traffic, cluster), sceneBox = h('div', { class: 'scene' }), scene = null;
+    function show3d(on) {
+      if (scene) scene.stop();
+      scene = on ? window.SCENE.view(sceneBox, { type: 'k8s', sim: function () { return sim; }, run: function (c) { run(c); } }) : null;
+      sceneBox.hidden = !on; floor.hidden = on;
+      mode.textContent = on ? '🗄 Rack view' : '🧊 3D view';
+    }
+    var mode = h('button', { class: 'btn', onclick: function () { state.flat = !state.flat; save(); show3d(!state.flat); } });
+    cleanup.push(function () { if (scene) scene.stop(); });
+
+    function print(text, cls) { log.appendChild(h('div', { class: cls || null }, text)); log.scrollTop = log.scrollHeight; }
+    function wave() { return 1 + Math.floor(fixed / 3); }
+    function popup(text) {
+      var el = h('div', { class: 'popup', 'aria-hidden': 'true' }, text);
+      cluster.appendChild(el);
+      setTimeout(function () { el.remove(); }, 1200);
+    }
+    function run(line) {
+      if (!line.trim() || over) return;
+      print('$ ' + line, 'typed');
+      var r;
+      try { r = sim.run(line); } catch (e) { r = { out: [{ s: 'The simulator could not run that.', err: true }] }; }
+      r.out.forEach(function (o) { if (o.s !== undefined) print(o.s, o.err ? 'err' : null); });
+      if (r.clear) log.textContent = '';
+      check(); draw();
+    }
+    function check() {
+      var changed = false;
+      active.slice().forEach(function (a) {
+        if (over || !a.x.ok(sim)) return;
+        active.splice(active.indexOf(a), 1);
+        if (a.x.after) a.x.after(sim);
+        fixed++; changed = true;
+        combo = clock - a.at <= 30 ? combo + 1 : 1;
+        var points = Math.round((a.tapped ? 50 : 100) * Math.min(combo, 5));
+        score += points; health = Math.min(100, health + 8);
+        print('✔ Fixed: ' + a.x.title + '  +' + points, 'note'); sound([660, 880, 1175]); popup('+' + points);
+      });
+      if (!changed) return;
+      if (level && fixed >= level.goal) return win();
+      if (!active.length) next = Math.min(next, 4);
+      drawAlerts();
+    }
+    function spawn() {
+      var x = P.pick(sim, active, level, spawned);
+      if (!x) return;
+      x.hurt(sim);
+      spawned++;
+      active.push({ x: x, about: x.about, at: clock, choices: shuffle([x.fix].concat(x.wrong)), tapped: false });
+      print('🚨 ' + x.title + ': ' + x.story, 'err'); sound([330, 247]);
+      drawAlerts();
+    }
+    function drawAlerts() {
+      if (over) return;
+      alerts.textContent = '';
+      if (!active.length) add(alerts, h('p', { class: 'muted' }, !clock ? 'Press Start when you are ready.' : paused ? 'Paused.' : 'All quiet. For now.'));
+      active.forEach(function (a) {
+        add(alerts, h('div', { class: 'alert' },
+          h('strong', {}, '🚨 ' + a.x.title), h('span', {}, a.x.story),
+          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: function () { run(a.x.look); } }, '🔍 Inspect')),
+          h('details', {}, h('summary', {}, 'Tap a fix (half points)'),
+            a.choices.map(function (c) { return h('button', { class: 'choice', onclick: function () {
+              a.tapped = true;
+              if (c !== a.x.fix) { health = Math.max(0, health - 5); combo = 0; }
+              run(c);
+            } }, h('code', {}, c)); }))));
+      });
+    }
+    function draw() {
+      bar.style.width = health + '%';
+      bar.className = health < 35 ? 'low' : '';
+      stats.textContent = '';
+      add(stats, [h('span', {}, '❤ ' + Math.ceil(health)), h('span', {}, 'Score ' + score),
+        h('span', {}, level ? 'Fixed ' + fixed + ' of ' + level.goal : 'Wave ' + wave()), combo > 1 ? h('span', {}, '🔥 x' + Math.min(combo, 5)) : null]);
+      start.textContent = over ? '↻ Play again' : paused ? (clock ? '▶ Resume' : '▶ Start') : '⏸ Pause';
+      drawCluster();
+    }
+    function finish(title, text, more) {
+      over = true; paused = true; clearInterval(timer);
+      alerts.textContent = '';
+      add(alerts, h('div', { class: 'alert' + (more ? ' won' : '') }, h('strong', {}, title), h('span', {}, text), more || null));
+      alerts.scrollIntoView({ block: 'nearest' });
+    }
+    function win() {
+      var got = P.stars(health), first = !(state.patrol && state.patrol[number]);
+      state.patrol = state.patrol || {};
+      state.patrol[number] = Math.max(got, state.patrol[number] || 0);
+      save();
+      if (first) addXp(60);
+      sound([523, 659, 784, 1047]); confetti();
+      finish('Level ' + number + ' cleared!', 'You kept the cluster up with ' + Math.ceil(health) + ' health.', [
+        h('div', { class: 'cheer' }, starRow(got)),
+        h('div', { class: 'actions' },
+          number < P.LEVELS.length ? h('a', { class: 'btn primary', href: '#patrol-' + (number + 1) }, 'Next level') : null,
+          h('a', { class: 'btn', href: '#patrol' }, 'Level map'))]);
+    }
+    function lose() {
+      var text = 'You fixed ' + fixed + (level ? ' of ' + level.goal : '') + ' incidents.';
+      if (!level) {
+        var best = score > (state.best || 0);
+        if (best) state.best = score;
+        save();
+        if (fixed) addXp(fixed * 10);
+        text += ' Score ' + score + (best ? '. New best!' : '. Best: ' + state.best + '.');
+      }
+      finish('The cluster went down.', text);
+      sound([392, 311, 262, 196]);
+    }
+    function tick() {
+      if (paused || over || document.hidden) return;
+      clock++;
+      var max = level ? level.max : 3;
+      if (--next <= 0 && active.length < max) { spawn(); next = level ? level.gap : Math.max(9, 24 - wave() * 3); }
+      health -= active.length * (level ? level.drain : 0.5 + wave() * 0.1) + P.damage(sim, active).length;
+      if (health <= 0) { health = 0; lose(); }
+      draw();
+    }
+
+    var form = h('form', { class: 'line', onsubmit: function (e) { e.preventDefault(); var v = input.value; input.value = ''; run(v); } },
+      h('div', { class: 'entry' }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Run')));
+    view(
+      crumb('patrol', level ? 'Level ' + number + ': ' + level.name : 'Night shift'),
+      h('p', { class: 'lead' }, level ? level.note + ' Fix ' + level.goal + ' incidents before the health runs out.' : 'Incidents never stop. Quick fixes in a row multiply your score.'),
+      h('div', { class: 'patrol-top' }, start, mode, h('div', { class: 'health' }, bar), stats),
+      h('div', { class: 'patrol' },
+        h('section', {}, sceneBox, floor, h('div', { class: 'term' }, log, form)),
+        h('aside', {}, alerts)));
+    print('Your cluster: ' + Object.keys(sim.patrolCore).join(', ') + '. Try: kubectl get pods', 'note');
+    drawAlerts(); draw(); show3d(!state.flat);
+    timer = setInterval(tick, 1000);
+    cleanup.push(function () { clearInterval(timer); });
+  }
+
+  /* ---------- Server Rescue: a live Linux server that keeps breaking ---------- */
+  function rescueHub() {
+    var R = window.RESCUE, won = state.rescue || {}, current = 0;
+    while (current < R.LEVELS.length && won[current + 1]) current++;
+    var total = Object.keys(won).reduce(function (n, k) { return n + won[k]; }, 0);
+    var box = h('input', { type: 'checkbox', onchange: function () { state.free = box.checked; save(); route(); } });
+    box.checked = !!state.free;
+    view(h('div', { style: '--tool:var(--accent)' },
+      crumb('home', 'Server Rescue'),
+      h('p', { class: 'lead' }, 'You are on call for a Linux server. Clear the campaign, or see how long you last on the endless shift.'),
+      h('a', { class: 'card patrol-card', href: '#rescue-shift' }, h('strong', {}, '🌙 Endless shift'),
+        h('span', {}, 'Every incident, faster and faster.'), h('em', {}, state.rescueBest ? 'Best score ' + state.rescueBest : 'Play')),
+      h('h2', {}, 'Campaign · ★ ' + total + ' of ' + R.LEVELS.length * 3),
+      h('label', { class: 'free' }, box, ' Unlock every level'),
+      pathMap(R.LEVELS.map(function (l, i) {
+        var got = won[i + 1], locked = !got && !state.free && i > current;
+        return { cls: got ? 'done' : i === current ? 'current' : locked ? 'locked' : 'open', href: '#rescue-' + (i + 1), face: locked ? '🔒' : i + 1, title: l.name, foot: got ? starRow(got) : null };
+      }))
+    ));
+  }
+
+  function rescue(number) {
+    var R = window.RESCUE, level = number ? R.LEVELS[number - 1] : null;
+    var sim = R.newSim(), active = [], health = 100, score = 0, fixed = 0, spawned = 0, clock = 0, next = 3, timer = null, over = false, paused = true;
+    var bar = h('i', {}), stats = h('div', { class: 'patrol-stats' }), alerts = h('div', { class: 'alerts', 'aria-live': 'polite' });
+    var log = h('div', { class: 'log', role: 'log', 'aria-live': 'polite' }), sceneBox = h('div', { class: 'scene' });
+    var input = h('input', { type: 'text', autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', 'aria-label': 'Command', placeholder: 'systemctl --failed' });
+    var start = h('button', { class: 'btn primary', onclick: function () { if (over) return route(); paused = !paused; drawAlerts(); draw(); } });
+    function print(text, cls) { log.appendChild(h('div', { class: cls || null }, text)); log.scrollTop = log.scrollHeight; }
+    function run(line) {
+      if (!line.trim() || over) return;
+      print(sim.prompt() + ' ' + line, 'typed');
+      var r;
+      try { r = sim.run(line); } catch (e) { r = { out: [{ s: 'The simulator could not run that.', err: true }] }; }
+      r.out.forEach(function (o) {
+        if (o.parts) print(o.parts.map(function (p) { return p.t; }).join('  '));
+        else if (o.s !== undefined) print(o.s, o.err ? 'err' : null);
+      });
+      if (r.clear) log.textContent = '';
+      if (r.edit) print('The editor is not available during a shift. Copy a good file instead.', 'note');
+      check(); draw();
+    }
+    function check() {
+      var changed = false;
+      active.slice().forEach(function (a) {
+        if (over || !a.x.ok(sim)) return;
+        active.splice(active.indexOf(a), 1);
+        fixed++; changed = true;
+        var points = a.tapped ? 50 : 100;
+        score += points; health = Math.min(100, health + 8);
+        print('✔ Fixed: ' + a.x.title + '  +' + points, 'note'); sound([660, 880, 1175]);
+      });
+      if (!changed) return;
+      if (level && fixed >= level.goal) return win();
+      if (!active.length) next = Math.min(next, 4);
+      drawAlerts();
+    }
+    function spawn() {
+      var x = R.pick(active, level, spawned);
+      if (!x) return;
+      x.hurt(sim); spawned++;
+      active.push({ x: x, about: x.about, choices: shuffle([x.fix].concat(x.wrong)), tapped: false });
+      print('🚨 ' + x.title + ': ' + x.story, 'err'); sound([330, 247]);
+      drawAlerts();
+    }
+    function drawAlerts() {
+      if (over) return;
+      alerts.textContent = '';
+      if (!active.length) add(alerts, h('p', { class: 'muted' }, !clock ? 'Press Start when you are ready.' : paused ? 'Paused.' : 'All quiet. For now.'));
+      active.forEach(function (a) {
+        add(alerts, h('div', { class: 'alert' },
+          h('strong', {}, '🚨 ' + a.x.title), h('span', {}, a.x.story),
+          h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: function () { run(a.x.look); } }, '🔍 Inspect')),
+          h('details', {}, h('summary', {}, 'Tap a fix (half points)'),
+            a.choices.map(function (c) { return h('button', { class: 'choice', onclick: function () {
+              a.tapped = true;
+              if (c !== a.x.fix) health = Math.max(0, health - 5);
+              run(c); draw();
+            } }, h('code', {}, c)); }))));
+      });
+    }
+    function draw() {
+      bar.style.width = health + '%';
+      bar.className = health < 35 ? 'low' : '';
+      stats.textContent = '';
+      add(stats, [h('span', {}, '❤ ' + Math.ceil(health)), h('span', {}, 'Score ' + score), h('span', {}, level ? 'Fixed ' + fixed + ' of ' + level.goal : 'Fixed ' + fixed)]);
+      start.textContent = over ? '↻ Play again' : paused ? (clock ? '▶ Resume' : '▶ Start') : '⏸ Pause';
+    }
+    function finish(title, text, more) {
+      over = true; paused = true; clearInterval(timer);
+      alerts.textContent = '';
+      add(alerts, h('div', { class: 'alert' + (more ? ' won' : '') }, h('strong', {}, title), h('span', {}, text), more || null));
+      draw(); alerts.scrollIntoView({ block: 'nearest' });
+    }
+    function win() {
+      var got = window.PATROL.stars(health), first = !(state.rescue && state.rescue[number]);
+      state.rescue = state.rescue || {};
+      state.rescue[number] = Math.max(got, state.rescue[number] || 0);
+      save();
+      if (first) addXp(60);
+      sound([523, 659, 784, 1047]); confetti();
+      finish('Level ' + number + ' cleared!', 'You kept the server up with ' + Math.ceil(health) + ' health.', [
+        h('div', { class: 'cheer' }, starRow(got)),
+        h('div', { class: 'actions' },
+          number < R.LEVELS.length ? h('a', { class: 'btn primary', href: '#rescue-' + (number + 1) }, 'Next level') : null,
+          h('a', { class: 'btn', href: '#rescue' }, 'Level map'))]);
+    }
+    function lose() {
+      var text = 'You fixed ' + fixed + (level ? ' of ' + level.goal : '') + ' incidents.';
+      if (!level) {
+        var best = score > (state.rescueBest || 0);
+        if (best) state.rescueBest = score;
+        save();
+        if (fixed) addXp(fixed * 10);
+        text += ' Score ' + score + (best ? '. New best!' : '. Best: ' + state.rescueBest + '.');
+      }
+      finish('The server went down.', text);
+      sound([392, 311, 262, 196]);
+    }
+    function tick() {
+      if (paused || over || document.hidden) return;
+      clock++;
+      if (--next <= 0 && active.length < (level ? level.max : 3)) { spawn(); next = level ? level.gap : Math.max(10, 22 - fixed); }
+      health -= active.length * (level ? level.drain : 0.4 + fixed * 0.02) + R.damage(sim, active).length;
+      if (health <= 0) { health = 0; return lose(); }
+      draw();
+    }
+    var form = h('form', { class: 'line', onsubmit: function (e) { e.preventDefault(); var v = input.value; input.value = ''; run(v); } },
+      h('div', { class: 'entry' }, input, h('button', { class: 'btn primary', type: 'submit' }, 'Run')));
+    view(
+      crumb('rescue', level ? 'Level ' + number + ': ' + level.name : 'Endless shift'),
+      h('p', { class: 'lead' }, level ? level.note + ' Fix ' + level.goal + ' incidents before the health runs out.' : 'Incidents never stop. Type commands, or tap a fix for half points.'),
+      h('div', { class: 'patrol-top' }, start, h('div', { class: 'health' }, bar), stats),
+      h('div', { class: 'patrol' },
+        h('section', {}, sceneBox, h('div', { class: 'term' }, log, form)),
+        h('aside', {}, alerts)));
+    print('Services here: nginx, api, postgres. Use sudo for changes. Try: systemctl --failed', 'note');
+    var scene = window.SCENE.view(sceneBox, { type: 'linux', sim: function () { return sim; }, run: run });
+    drawAlerts(); draw();
+    timer = setInterval(tick, 1000);
+    cleanup.push(function () { clearInterval(timer); scene.stop(); });
   }
 
   /* ---------- question games ---------- */
@@ -774,6 +1159,14 @@
     window.scrollTo(0, 0);
     header();
     if (p[0] === 'progress') return progress();
+    if (p[0] === 'patrol') {
+      if (p[1] === 'shift') return patrol(0);
+      return window.PATROL.LEVELS[p[1] - 1] ? patrol(Number(p[1])) : patrolHub();
+    }
+    if (p[0] === 'rescue') {
+      if (p[1] === 'shift') return rescue(0);
+      return window.RESCUE.LEVELS[p[1] - 1] ? rescue(Number(p[1])) : rescueHub();
+    }
     if (p[0] === 'final') return mission(null, null, FINAL, 'final');
     if (p[0] === 'review') {
       var list = reviewEntries();

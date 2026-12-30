@@ -17,6 +17,22 @@ Monitoring, then the final project. Each has Beginner to Pro, with at least 15 t
 Not done: not tried on a real phone; quiz answers and simulator output have not all
 been checked against official documentation.
 
+## Pod Patrol
+
+The live-cluster game (`#patrol`): ten campaign levels and an endless shift. Rules and levels in `content/patrol.js`, screen in `engine/engine.js`.
+
+## 3D architecture
+
+`engine/scene3d.js` draws the cluster or Docker host in 3D on a canvas (no library): in Pod Patrol, and behind the **3D architecture** button in Kubernetes and Docker tasks.
+
+## Server Rescue
+
+The live Linux game (`#rescue`): rules in `content/rescue.js`.
+
+## Vercel
+
+The site is plain static files: deploy the project folder with no build step. `.vercelignore` keeps the apps and tests out.
+
 ## Apps
 
 `powershell -ExecutionPolicy Bypass -File app\build.ps1` builds `dist\DevOpsQuest.apk` (Android) and

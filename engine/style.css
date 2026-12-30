@@ -220,3 +220,81 @@ a.stage:hover, .stage.current { border-color: var(--tool); }
 @keyframes shake { 25% { transform: translateX(-7px); } 75% { transform: translateX(7px); } }
 @keyframes fall { to { transform: translateY(105vh) rotate(600deg); } }
 .logo { display: block; width: 100%; max-width: 30rem; height: auto; margin: 0 auto 1rem; border-radius: 16px; background: #000; }
+
+/* ---------- Pod Patrol ---------- */
+.patrol-card { border: 2px solid var(--accent); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, var(--card)), var(--card) 70%); }
+.patrol-top { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: .75rem; }
+.patrol-top .health { flex: 1; min-width: 8rem; height: 16px; border-radius: 8px; }
+.health i.low { background: var(--bad); }
+.patrol-stats { display: flex; gap: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.patrol { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.patrol aside { order: -1; }
+@media (min-width: 52rem) { .patrol { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; } .patrol aside { order: 0; } }
+.patrol .log { height: 12rem; }
+.stagefloor { margin-bottom: .75rem; padding: .7rem; border-radius: 14px; border: 1px solid var(--line);
+  background: repeating-linear-gradient(90deg, transparent 0 31px, color-mix(in srgb, var(--line) 45%, transparent) 31px 32px), linear-gradient(var(--bg), color-mix(in srgb, var(--accent) 12%, var(--bg))); }
+.traffic { display: grid; gap: .35rem; margin-bottom: .7rem; }
+.flow { display: flex; align-items: center; gap: .5rem; font: 600 .8rem var(--mono); }
+.flow > span { min-width: 6rem; }
+.flow em { font-style: normal; min-width: 6.5rem; text-align: right; }
+.pipe { position: relative; flex: 1; height: 12px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
+.pipe i { position: absolute; top: 2px; left: -10px; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.flow.slow .pipe i { background: var(--xp); }
+.flow.slow em { color: var(--xp); }
+.flow.cut .pipe { border-color: var(--bad); background: var(--bad-bg); }
+.flow.cut .pipe i { display: none; }
+.flow.cut em { color: var(--bad); }
+.cluster { position: relative; display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr)); perspective: 900px; }
+.rack { display: flex; flex-direction: column; gap: .35rem; padding: .5rem; min-height: 11rem; border-radius: 10px; border: 2px solid var(--line); background: var(--card);
+  transform: rotateX(6deg); transform-origin: bottom; box-shadow: 0 8px 0 color-mix(in srgb, var(--line) 80%, #000), 0 14px 18px rgba(0,0,0,.25); }
+.rack > strong { font: 600 .8rem var(--mono); }
+.leds { display: flex; gap: 4px; }
+.leds i { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.rack.sick { border-color: var(--bad); }
+.rack.sick .leds i { background: var(--bad); }
+.rack.off { opacity: .6; border-style: dashed; }
+.rack.waiting { grid-column: 1 / -1; min-height: 0; }
+.slots-pods { display: flex; flex-direction: column; gap: .5rem; }
+.popup { position: absolute; left: 50%; top: 35%; transform: translateX(-50%); font: 800 1.8rem var(--mono); color: var(--good); pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.alert.won { border-color: var(--good); }
+.pod { box-shadow: 3px 3px 0 color-mix(in srgb, currentColor 25%, transparent); display: flex; flex-direction: column; padding: .3rem .5rem; text-align: left; border-radius: 8px; border: 2px solid; cursor: pointer; color: var(--ink); font: .8rem var(--mono); overflow-wrap: anywhere; min-height: 44px; }
+.pod small { font-size: .68rem; }
+.pod.up { border-color: var(--good); background: var(--good-bg); }
+.pod.down { border-color: var(--bad); background: var(--bad-bg); }
+.pod.wait { border-color: var(--xp); background: var(--card); }
+.pod.intruder { border-style: dashed; border-color: var(--bad); }
+.alerts { display: grid; gap: .6rem; }
+.alert { display: flex; flex-direction: column; gap: .3rem; padding: .8rem; border-radius: 10px; border: 2px solid var(--bad); background: var(--card); }
+.alert .actions { margin-top: .25rem; }
+.alert summary { cursor: pointer; min-height: 32px; color: var(--accent); }
+.alert .choice { margin-top: .4rem; font-size: .85rem; }
+@media (prefers-reduced-motion: no-preference) { .pod.down { animation: blink 1s ease-in-out infinite; } .alert { animation: shake .35s; } }
+@keyframes blink { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: no-preference) {
+  .flow:not(.still) .pipe i { animation: travel 1.8s linear infinite; }
+  .flow.slow:not(.still) .pipe i { animation-duration: 4s; }
+  .leds i { animation: blink 1.4s infinite; }
+  .leds i:nth-child(2) { animation-delay: .3s; }
+  .leds i:nth-child(3) { animation-delay: .7s; }
+  .pod.up { animation: arrive .45s; }
+  .pod:hover { transform: translate(-2px, -2px); }
+  .popup { animation: rise 1.2s ease-out forwards; }
+}
+@keyframes travel { to { left: 100%; } }
+@keyframes arrive { from { transform: translateY(-14px) scale(.6); opacity: 0; } }
+@keyframes rise { to { transform: translate(-50%, -60px); opacity: 0; } }
+
+/* ---------- 3D architecture view ---------- */
+.scene { margin-bottom: .75rem; padding: .6rem; border-radius: 14px; border: 1px solid var(--line); background: radial-gradient(circle at 50% 20%, color-mix(in srgb, var(--accent) 14%, var(--bg)), var(--bg) 75%); }
+.scene canvas { display: block; width: 100%; height: clamp(300px, 55vh, 460px); color: var(--ink); touch-action: none; cursor: grab; border-radius: 10px; }
+.scene canvas:active { cursor: grabbing; }
+.scene-insights { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .4rem; }
+.scene-insights span { padding: .1rem .5rem; border-radius: 99px; border: 1px solid var(--line); background: var(--card); font-size: .78rem; }
+.scene-insights span.warn { border-color: var(--bad); background: var(--bad-bg); }
+.scene-bar { display: flex; gap: .4rem; justify-content: center; margin: .4rem 0; }
+.scene-bar .btn { min-width: 44px; min-height: 44px; }
+.scene-info { padding: .6rem .8rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: .9rem; }
+.scene-info p { margin: .25rem 0; }
+.scene-info code { display: block; }
+.scene-info .choice { margin-top: .35rem; font-family: var(--mono); font-size: .85rem; }
+.scene-legend { font-size: .75rem; margin: .4rem 0 0; }

@@ -61,6 +61,108 @@
   });
   test('final project', function () { play(g.FINAL); });
 
+  g.PATROL.INCIDENTS.forEach(function (x) {
+    test('patrol ' + x.id, function () {
+      var sim = g.PATROL.newSim(!!x.big);
+      assert(!g.PATROL.damage(sim, []).length, 'cluster does not start healthy');
+      for (var round = 0; round < 2; round++) {
+        x.hurt(sim);
+        assert(!x.ok(sim), 'incident does not break anything');
+        x.wrong.forEach(function (c) { sim.run(c); });
+        if (x.id !== 'config' && x.id !== 'miner') assert(!x.ok(sim), 'a wrong command fixes it');
+        var r = sim.run(x.fix);
+        assert(x.ok(sim), 'the fix does not work: ' + r.out.map(function (o) { return o.s; }).join(' '));
+        if (x.after) x.after(sim);
+      }
+    });
+  });
+  /* Play each campaign level, several incidents at once, and fix them in a mixed order. */
+  g.PATROL.LEVELS.concat([null]).forEach(function (level, n) {
+    test('patrol ' + (level ? 'level ' + (n + 1) : 'night shift'), function () {
+      for (var game = 0; game < 25; game++) {
+        var sim = g.PATROL.newSim(level ? level.big : true), active = [], spawned = 0, fixed = 0;
+        while (fixed < (level ? level.goal : 20)) {
+          while (active.length < (level ? level.max : 3)) {
+            var x = g.PATROL.pick(sim, active, level, spawned);
+            if (!x) break;
+            assert(level ? level.pool.indexOf(x.id) >= 0 && (level.big || !x.big) : true, x.id + ' does not belong to the level');
+            x.hurt(sim); active.push(x); spawned++;
+          }
+          assert(active.length, 'no incident can start');
+          var now = active.splice((game + fixed) % active.length, 1)[0];
+          if (!now.ok(sim)) sim.run(now.fix);
+          assert(now.ok(sim), 'cannot fix ' + now.id + ' after ' + fixed + ' fixes');
+          if (now.after) now.after(sim);
+          fixed++;
+        }
+        active.forEach(function (x) { if (!x.ok(sim)) sim.run(x.fix); if (x.after) x.after(sim); });
+        assert(!g.PATROL.damage(sim, []).length, 'cluster is still damaged: ' + g.PATROL.damage(sim, []));
+      }
+    });
+  });
+
+  g.RESCUE.INCIDENTS.forEach(function (x) {
+    test('rescue ' + x.id, function () {
+      var sim = g.RESCUE.newSim();
+      assert(!g.RESCUE.damage(sim, []).length && x.ok(sim), 'server does not start healthy');
+      for (var round = 0; round < 3; round++) {
+        x.hurt(sim);
+        assert(!x.ok(sim), 'incident does not break anything');
+        g.SCENE.linux(sim);
+        x.wrong.forEach(function (c) { sim.run(c); });
+        assert(!x.ok(sim), 'a wrong command fixes it');
+        var r = sim.run(x.fix);
+        assert(x.ok(sim), 'the fix does not work: ' + r.out.map(function (o) { return o.s; }).join(' '));
+      }
+    });
+  });
+  g.RESCUE.LEVELS.concat([null]).forEach(function (level, n) {
+    test('rescue ' + (level ? 'level ' + (n + 1) : 'endless shift'), function () {
+      for (var game = 0; game < 25; game++) {
+        var sim = g.RESCUE.newSim(), active = [], spawned = 0, fixed = 0;
+        while (fixed < (level ? level.goal : 20)) {
+          while (active.length < (level ? level.max : 3)) {
+            var x = g.RESCUE.pick(active, level, spawned);
+            if (!x) break;
+            x.hurt(sim); active.push(x); spawned++;
+          }
+          assert(active.length, 'no incident can start');
+          var now = active.splice((game + fixed) % active.length, 1)[0];
+          if (!now.ok(sim)) sim.run(now.fix);
+          assert(now.ok(sim), 'cannot fix ' + now.id + ' after ' + fixed + ' fixes');
+          fixed++;
+        }
+      }
+    });
+  });
+
+  /* The 3D view's picture of the cluster and of Docker must stay whole after every task's solution. */
+  test('3D models of every Kubernetes and Docker task', function () {
+    var count = 0;
+    g.TOOLS.forEach(function (t) {
+      if (t.id !== 'k8s' && t.id !== 'docker' && t.id !== 'linux') return;
+      t.levels.forEach(function (lv) {
+        lv.missions.concat([lv.boss]).forEach(function (m) {
+          var sim = new g.Shell(m.setup), model = g.SCENE[t.id](sim);
+          function whole() {
+            var ids = {};
+            model.items.forEach(function (o) {
+              assert(!ids[o.id], m.id + ': two parts called ' + o.id); ids[o.id] = 1;
+              assert([o.x, o.y, o.z, o.w, o.h, o.d].every(isFinite), m.id + ': bad position for ' + o.id);
+              assert(o.label && o.info.length, m.id + ': no story for ' + o.id);
+            });
+            model.links.forEach(function (l) { assert(ids[l.from] && ids[l.to], m.id + ': link to nothing'); });
+            count++;
+          }
+          whole();
+          (m.solution || []).forEach(function (s) { if (typeof s === 'string') sim.run(s); });
+          model = g.SCENE[t.id](sim); whole();
+        });
+      });
+    });
+    assert(count > 200, 'only ' + count + ' models checked');
+  });
+
   /* Random junk must never throw. */
   test('fuzz', function () {
     var bits = ['ls', 'cd', 'cat', 'rm', 'cp', 'mv', 'mkdir', 'echo', 'grep', 'find', 'chmod', 'sudo', 'git', 'kubectl', 'docker', 'terraform', 'aws', 'gh', 'jenkins-cli', 'promtool', 'helm', 'systemctl',
