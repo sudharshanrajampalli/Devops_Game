@@ -149,7 +149,7 @@
             model.items.forEach(function (o) {
               assert(!ids[o.id], m.id + ': two parts called ' + o.id); ids[o.id] = 1;
               assert([o.x, o.y, o.z, o.w, o.h, o.d].every(isFinite), m.id + ': bad position for ' + o.id);
-              assert(o.label && o.info.length, m.id + ': no story for ' + o.id);
+              assert((o.label || o.id.indexOf('layer') === 0) && o.info.length, m.id + ': no story for ' + o.id);
             });
             model.links.forEach(function (l) { assert(ids[l.from] && ids[l.to], m.id + ': link to nothing'); });
             count++;
@@ -171,6 +171,23 @@
       });
     });
     assert(count > 200, 'only ' + count + ' models checked');
+  });
+
+  test('every 3D view has a tour that matches its parts', function () {
+    g.TOOLS.forEach(function (t) {
+      var met = {};
+      t.levels.forEach(function (lv) {
+        lv.missions.concat([lv.boss]).forEach(function (m) {
+          var sim = new g.Shell(m.setup);
+          (m.solution || []).forEach(function (s) { if (typeof s !== 'string') sim.write(s.write, s.text); else sim.run(s); });
+          var model = g.SCENE.withYou(g.SCENE.models[t.id](sim));
+          assert(model.tour && model.tour.length > 3, 'no tour for ' + t.id);
+          model.tour.forEach(function (step, i) { if (model.items.some(function (o) { return o.id.indexOf(step[0]) === 0; })) met[i] = true; });
+        });
+      });
+      var total = g.SCENE.withYou(g.SCENE.models[t.id](new g.Shell(t.levels[0].missions[0].setup))).tour.length;
+      assert(Object.keys(met).length >= total - 1, t.id + ' tour steps that never appear: ' + (total - Object.keys(met).length));
+    });
   });
 
   /* Random junk must never throw. */

@@ -25,7 +25,7 @@ The live-cluster game (`#patrol`): ten campaign levels and an endless shift. Rul
 
 `engine/scene3d.js` draws the cluster or Docker host in 3D on a canvas (no library): in Pod Patrol, and behind the **3D architecture** button in Kubernetes and Docker tasks.
 
-`engine/scene-tools.js` holds the Git, Jenkins, GitHub Actions, Terraform, AWS and Monitoring pictures. Running a command lights its path.
+`engine/scene-tools.js` holds the Git, Jenkins, GitHub Actions, Terraform, AWS and Monitoring pictures. Running a command lights its path. `engine/scene-extra.js` adds more parts, shapes and the guided tour.
 
 ## Server Rescue
 

@@ -9,17 +9,23 @@
   function spread(i, n, gap) { return (i - (n - 1) / 2) * gap; }
 
   /* Where each thing goes: z is depth (users in front, control plane at the back), y is height. */
+  /* The namespace to draw: the current one if it runs anything, else one that does. */
+  function space(sim) {
+    var used = sim.k.objects.filter(function (o) { return o.kind === 'Deployment' || o.kind === 'Pod'; }).map(function (o) { return o.metadata.namespace; }).filter(function (n) { return n !== 'kube-system'; });
+    return [sim.k.ns, 'default'].filter(function (n) { return used.indexOf(n) >= 0; })[0] || used[0] || 'default';
+  }
   function k8sModel(sim) {
+    var ns = space(sim);
     var items = [], links = [], byId = {};
     function put(o) { items.push(o); byId[o.id] = o; return o; }
     function link(a, b, state, what) { if (byId[a] && byId[b]) links.push({ from: a, to: b, state: state || 'ok', what: what || 'traffic' }); }
-    var objs = function (kind) { return sim.k.objects.filter(function (o) { return o.kind === kind && (kind === 'Node' || o.metadata.namespace === 'default'); }); };
-    var pods = sim.kpods('default'), nodes = objs('Node'), services = objs('Service'), deps = objs('Deployment');
+    var objs = function (kind) { return sim.k.objects.filter(function (o) { return o.kind === kind && (kind === 'Node' || o.metadata.namespace === ns); }); };
+    var pods = sim.kpods(ns), nodes = objs('Node'), services = objs('Service'), deps = objs('Deployment');
 
     put({ id: 'users', label: 'Users', kind: 'users', x: 0, y: 30, z: -330, w: 60, h: 34, d: 34, state: 'ok', info: ['Real people opening your app. They never talk to a pod directly: they reach a Service.'] });
 
     services.forEach(function (s, i) {
-      var name = s.metadata.name, ends = sim.endpoints(name).length;
+      var name = s.metadata.name, ends = sim.endpoints(name, ns).length;
       put({ id: 'svc:' + name, label: 'svc ' + name, kind: 'service', x: spread(i, services.length, 150), y: 70, z: -200, w: 80, h: 18, d: 40, state: ends ? 'ok' : 'bad',
         info: ['Service: one stable address in front of changing pods.', 'Endpoints ready: ' + ends + (ends ? '' : '. Nothing is behind it, so requests fail.'),
           'It picks pods by label: ' + Object.keys(s.spec.selector || {}).map(function (k) { return k + '=' + s.spec.selector[k]; }).join(', ')],
@@ -85,14 +91,14 @@
     });
 
     var ready = pods.filter(function (p) { return p.ready; }).length;
-    var insights = [nodes.length + ' nodes', ready + ' of ' + pods.length + ' pods ready', services.length + ' services'];
+    var insights = ['namespace ' + ns, nodes.length + ' nodes', ready + ' of ' + pods.length + ' pods ready', services.length + ' services'];
     deps.forEach(function (d) {
       var mine = pods.filter(function (p) { return p.deploy === d.metadata.name; });
       if (mine.length < 1) insights.push('⚠ ' + d.metadata.name + ' has no pods');
       else if (mine.some(function (p) { return !p.ready; })) insights.push('⚠ ' + d.metadata.name + ' is not healthy');
       else if (mine.length === 1) insights.push(d.metadata.name + ' has one copy: a single point of failure');
     });
-    services.forEach(function (s) { if (!sim.endpoints(s.metadata.name).length) insights.push('⚠ service ' + s.metadata.name + ' has no endpoints'); });
+    services.forEach(function (s) { if (!sim.endpoints(s.metadata.name, ns).length) insights.push('⚠ service ' + s.metadata.name + ' has no endpoints'); });
     return { items: items, links: links, insights: insights };
   }
 
@@ -241,6 +247,7 @@
   var COLORS = { ok: [63, 185, 119], bad: [229, 83, 83], wait: [224, 160, 0], off: [125, 138, 150], users: [150, 120, 230], service: [56, 150, 230], control: [110, 120, 210], platform: [86, 110, 135], config: [215, 150, 60], image: [70, 170, 185] };
   var LINKS = { traffic: '#3fb977', app: '#3896e6', control: 'rgba(140,150,220,.45)', config: 'rgba(215,150,60,.7)', bad: '#e55353' };
   function colorOf(o) {
+    if (o.color && o.state === 'ok') return o.color;
     if (o.kind === 'users') return COLORS.users;
     if (o.kind === 'pod' || o.kind === 'container') return COLORS[o.state];
     return o.state === 'bad' ? COLORS.bad : o.state === 'off' ? COLORS.off : COLORS[o.kind];
@@ -251,7 +258,7 @@
      Returns { stop } to end the animation. */
   function view(host, opt) {
     var doc = g.document, el = function (tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-    var caption = el('p', 'scene-command'), flight = null, canvas = el('canvas'), strip = el('div', 'scene-insights'), panel = el('div', 'scene-info'), bar = el('div', 'scene-bar');
+    var caption = el('p', 'scene-command'), flight = null, born = {}, known = null, tour = null, canvas = el('canvas'), strip = el('div', 'scene-insights'), panel = el('div', 'scene-info'), bar = el('div', 'scene-bar');
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', '3D architecture. Arrow keys turn it, plus and minus zoom, Enter steps through the parts.');
@@ -264,6 +271,30 @@
     button('＋', 'Zoom in', function () { zoom = Math.min(2.6, zoom * 1.2); });
     button('－', 'Zoom out', function () { zoom = Math.max(0.6, zoom / 1.2); });
     button('⌂', 'Reset the view', function () { yaw = -0.35; pitch = 0.52; zoom = 1; });
+    function stopTour() { if (tour) g.clearInterval(tour); tour = null; play.textContent = '▶ Tour'; }
+    function step(steps, i) {
+      var found = null;
+      while (i < steps.length && !found) {
+        found = model.items.filter(function (o) { return o.id.indexOf(steps[i][0]) === 0; })[0];
+        if (!found) i++;
+      }
+      if (!found) { stopTour(); caption.textContent = 'End of the tour.'; flight = null; return steps.length; }
+      picked = found.id; info();
+      caption.className = 'scene-command';
+      caption.textContent = (i + 1) + '/' + steps.length + '  ' + steps[i][1];
+      flight = { start: null, ids: [found.id], failed: false, paths: [route(model, found.id)] };
+      return i + 1;
+    }
+    var play = el('button', 'btn', '▶ Tour');
+    play.type = 'button';
+    play.onclick = function () {
+      if (tour) return stopTour();
+      var steps = model.tour || [], i = step(steps, 0);
+      if (i >= steps.length) return;
+      play.textContent = '■ Stop tour';
+      tour = g.setInterval(function () { i = step(steps, i); }, 3500);
+    };
+    bar.appendChild(play);
     var legend = el('p', 'muted scene-legend', 'Drag to turn. Tap a part to learn what it does. Dots show live connections. Red means broken.');
     host.textContent = '';
     [strip, caption, canvas, bar, panel, legend].forEach(function (e) { host.appendChild(e); });
@@ -286,6 +317,14 @@
     function refresh() {
       model = MODELS[opt.type](opt.sim());
       withYou(model);
+      var have = {};
+      model.items.forEach(function (o) {
+        have[o.id] = o;
+        if (!known || known[o.id] || o.kind === 'platform') return;
+        var from = model.links.filter(function (l) { return l.to === o.id && known[l.from] && l.from !== 'you' && l.what !== 'control'; })[0];
+        born[o.id] = { start: null, from: from ? known[from.from] : null };
+      });
+      known = have;
       var text = model.insights.join('\n');
       if (strip.getAttribute('data-text') !== text) {
         strip.setAttribute('data-text', text);
@@ -318,6 +357,48 @@
           ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
         });
       }
+      function paint(o, k) { ctx.fillStyle = shade(colorOf(o), k); ctx.fill(); ctx.strokeStyle = picked === o.id ? '#fff' : 'rgba(0,0,0,.35)'; ctx.lineWidth = picked === o.id ? 2 : 1; ctx.stroke(); }
+      function path(points) { ctx.beginPath(); points.forEach(function (p, n) { ctx[n ? 'lineTo' : 'moveTo'](p.x, p.y); }); ctx.closePath(); }
+      function solid(item) {
+        /* new parts grow as they travel out from whatever made them */
+        var o = item, at = born[item.id];
+        if (at !== undefined && !still) {
+          if (at.start === null) at.start = time;
+          var t = Math.min(1, (time - at.start) / 900), ease = 1 - Math.pow(1 - t, 3), from = at.from || { x: item.x, y: item.y + 70, z: item.z };
+          if (t === 1) delete born[item.id];
+          else o = Object.assign({}, item, { x: from.x + (item.x - from.x) * ease, y: from.y + (item.y - from.y) * ease, z: from.z + (item.z - from.z) * ease, w: item.w * (0.3 + 0.7 * ease), h: item.h * (0.3 + 0.7 * ease), d: item.d * (0.3 + 0.7 * ease) });
+        }
+        if (o.kind !== 'platform' && o.y - o.h / 2 > -40) {
+          /* a soft shadow on the floor under it */
+          ctx.beginPath();
+          for (var n = 0; n <= 12; n++) { var p = project(o.x + Math.cos(n / 12 * 6.283) * o.w * 0.6, 6, o.z + Math.sin(n / 12 * 6.283) * o.d * 0.6); ctx[n ? 'lineTo' : 'moveTo'](p.x, p.y); }
+          ctx.fillStyle = 'rgba(0,0,0,.22)'; ctx.fill();
+        }
+        if (o.shape === 'sphere') {
+          var c = project(o.x, o.y, o.z), r = o.w / 2 * c.k, grad = ctx.createRadialGradient(c.x - r * 0.35, c.y - r * 0.4, r * 0.1, c.x, c.y, r);
+          grad.addColorStop(0, shade(colorOf(o), 1.55)); grad.addColorStop(1, shade(colorOf(o), 0.65));
+          ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, 7); ctx.fillStyle = grad; ctx.fill();
+          if (picked === o.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); }
+          return hit(o, c);
+        }
+        if (o.shape === 'cylinder') {
+          var ring = function (y) { var out = []; for (var i = 0; i < 18; i++) out.push(project(o.x + Math.cos(i / 18 * 6.283) * o.w / 2, y, o.z + Math.sin(i / 18 * 6.283) * o.d / 2)); return out; };
+          var top = ring(o.y + o.h / 2), low = ring(o.y - o.h / 2);
+          top.map(function (p, i) { var j = (i + 1) % 18; return { q: [p, top[j], low[j], low[i]], z: p.z + top[j].z, l: 0.62 + 0.45 * Math.abs(Math.cos(i / 18 * 6.283 + yaw)) }; })
+            .sort(function (a, b) { return b.z - a.z; }).forEach(function (f) { path(f.q); ctx.fillStyle = shade(colorOf(o), f.l); ctx.fill(); });
+          path(top); paint(o, 1.2);
+          return hit(o, project(o.x, o.y, o.z));
+        }
+        box(o);
+        if (o.shape === 'doc') {
+          /* lines of writing on the front */
+          ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1;
+          [0.22, 0, -0.22].forEach(function (up) {
+            var a = project(o.x - o.w * 0.32, o.y + o.h * up, o.z - o.d / 2), b = project(o.x + o.w * (up < 0 ? 0.05 : 0.32), o.y + o.h * up, o.z - o.d / 2);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          });
+        }
+      }
       function box(o) {
         var hw = o.w / 2, hh = o.h / 2, hd = o.d / 2, pulse = o.state === 'bad' && !still ? 1 + 0.18 * Math.sin(time / 160) : 1;
         var P = [[-hw, -hh, -hd], [hw, -hh, -hd], [hw, hh, -hd], [-hw, hh, -hd], [-hw, -hh, hd], [hw, -hh, hd], [hw, hh, hd], [-hw, hh, hd]]
@@ -330,6 +411,9 @@
             ctx.strokeStyle = picked === o.id ? '#fff' : 'rgba(0,0,0,.35)'; ctx.lineWidth = picked === o.id ? 2 : 1; ctx.stroke();
           });
         var c = project(o.x, o.y, o.z);
+        hit(o, c);
+      }
+      function hit(o, c) {
         drawn.push({ id: o.id, x: c.x, y: c.y, r: Math.max(16, o.w * c.k * 0.55), z: c.z, kind: o.kind });
       }
       drawn = [];
@@ -353,11 +437,12 @@
         }
       });
       model.items.filter(function (o) { return o.kind !== 'platform'; }).map(function (o) { return { o: o, z: project(o.x, o.y, o.z).z }; })
-        .sort(function (a, b) { return b.z - a.z; }).forEach(function (e) { box(e.o); });
+        .sort(function (a, b) { return b.z - a.z; }).forEach(function (e) { solid(e.o); });
       fly(time, at);
       ctx.textAlign = 'center';
       var ink = g.getComputedStyle(canvas).color;
       model.items.forEach(function (o) {
+        if (!o.label) return;
         var lit = flight && flight.ids.indexOf(o.id) >= 0;
         if ((o.kind === 'pod' || o.kind === 'image' || o.kind === 'config') && W < 560 && picked !== o.id && !lit) return;
         var p = o.kind === 'platform' ? project(o.x, o.y - 30, o.z - o.d / 2) : project(o.x, o.y + o.h / 2 + 9, o.z);
@@ -369,6 +454,7 @@
 
     /* Flies your command through the picture to whatever it changed. */
     function command(line, failed) {
+      stopTour();
       var before = model;
       refresh();
       var hit = touched(before, model, line);
@@ -445,8 +531,8 @@
     });
     refresh();
     frame = g.requestAnimationFrame(loop);
-    return { command: command, stop: function () { alive = false; g.cancelAnimationFrame(frame); } };
+    return { command: command, stop: function () { stopTour(); alive = false; g.cancelAnimationFrame(frame); } };
   }
 
-  g.SCENE = { k8s: k8sModel, docker: dockerModel, linux: linuxModel, models: MODELS, touched: touched, route: route, withYou: withYou, view: view };
+  g.SCENE = { space: space, k8s: k8sModel, docker: dockerModel, linux: linuxModel, models: MODELS, touched: touched, route: route, withYou: withYou, view: view };
 })(typeof window !== 'undefined' ? window : globalThis);
