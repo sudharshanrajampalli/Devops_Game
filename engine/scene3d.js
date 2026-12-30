@@ -197,10 +197,51 @@
     return { items: items, links: links, insights: insights };
   }
 
+  var MODELS = { docker: dockerModel, linux: linuxModel, k8s: k8sModel };
+
+  /* Every picture gets your terminal, wired to the part your commands talk to first. */
+  function withYou(model) {
+    var hub = model.hub || ['cp:api', 'engine', 'host'].filter(function (id) { return model.items.some(function (o) { return o.id === id; }); })[0];
+    var at = model.items.filter(function (o) { return o.id === hub; })[0];
+    if (!at) return model;
+    model.items.push({ id: 'you', label: 'You', kind: 'users', x: Math.max(-330, at.x - 90), y: 130, z: -90, w: 56, h: 26, d: 26, state: 'ok', info: ['Your terminal. Run a command and watch where it goes.'] });
+    model.links.push({ from: 'you', to: hub, state: 'ok', what: 'control' });
+    return model;
+  }
+  /* The parts a command touched: new or changed ones, else those it names, else the part it talks to. */
+  function touched(before, after, line) {
+    var old = {};
+    before.items.forEach(function (o) { old[o.id] = o.state + '|' + o.label + '|' + o.info.join('|'); });
+    var ids = after.items.filter(function (o) { return o.id !== 'you' && old[o.id] !== o.state + '|' + o.label + '|' + o.info.join('|'); }).map(function (o) { return o.id; });
+    var changed = ids.length > 0, gone = before.items.filter(function (o) { return !after.items.some(function (n) { return n.id === o.id; }); }).map(function (o) { return o.label; });
+    if (!ids.length) {
+      var words = line.split(/[\s\/=:]+/);
+      ids = after.items.filter(function (o) { return o.id !== 'you' && words.indexOf(o.label) >= 0; }).map(function (o) { return o.id; });
+    }
+    if (!ids.length) { var first = after.links.filter(function (l) { return l.from === 'you'; })[0]; if (first) ids = [first.to]; }
+    return { ids: ids.slice(0, 8), changed: changed, gone: gone };
+  }
+  /* The route from your terminal to a part, along the connections. */
+  function route(model, to) {
+    var from = { you: null }, queue = ['you'];
+    while (queue.length && !(to in from)) {
+      var at = queue.shift();
+      model.links.forEach(function (l) {
+        var next = l.from === at ? l.to : l.to === at ? l.from : null;
+        if (next !== null && !(next in from)) { from[next] = at; queue.push(next); }
+      });
+    }
+    if (!(to in from)) return ['you', to];
+    var path = [to];
+    while (from[path[0]]) path.unshift(from[path[0]]);
+    return path;
+  }
+
   /* ---------- drawing ---------- */
   var COLORS = { ok: [63, 185, 119], bad: [229, 83, 83], wait: [224, 160, 0], off: [125, 138, 150], users: [150, 120, 230], service: [56, 150, 230], control: [110, 120, 210], platform: [86, 110, 135], config: [215, 150, 60], image: [70, 170, 185] };
   var LINKS = { traffic: '#3fb977', app: '#3896e6', control: 'rgba(140,150,220,.45)', config: 'rgba(215,150,60,.7)', bad: '#e55353' };
   function colorOf(o) {
+    if (o.kind === 'users') return COLORS.users;
     if (o.kind === 'pod' || o.kind === 'container') return COLORS[o.state];
     return o.state === 'bad' ? COLORS.bad : o.state === 'off' ? COLORS.off : COLORS[o.kind];
   }
@@ -210,7 +251,7 @@
      Returns { stop } to end the animation. */
   function view(host, opt) {
     var doc = g.document, el = function (tag, cls, text) { var e = doc.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-    var canvas = el('canvas'), strip = el('div', 'scene-insights'), panel = el('div', 'scene-info'), bar = el('div', 'scene-bar');
+    var caption = el('p', 'scene-command'), flight = null, canvas = el('canvas'), strip = el('div', 'scene-insights'), panel = el('div', 'scene-info'), bar = el('div', 'scene-bar');
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', '3D architecture. Arrow keys turn it, plus and minus zoom, Enter steps through the parts.');
@@ -225,7 +266,7 @@
     button('⌂', 'Reset the view', function () { yaw = -0.35; pitch = 0.52; zoom = 1; });
     var legend = el('p', 'muted scene-legend', 'Drag to turn. Tap a part to learn what it does. Dots show live connections. Red means broken.');
     host.textContent = '';
-    [strip, canvas, bar, panel, legend].forEach(function (e) { host.appendChild(e); });
+    [strip, caption, canvas, bar, panel, legend].forEach(function (e) { host.appendChild(e); });
 
     function info() {
       var o = picked && model.items.filter(function (x) { return x.id === picked; })[0];
@@ -243,7 +284,8 @@
       });
     }
     function refresh() {
-      model = { docker: dockerModel, linux: linuxModel, k8s: k8sModel }[opt.type](opt.sim());
+      model = MODELS[opt.type](opt.sim());
+      withYou(model);
       var text = model.insights.join('\n');
       if (strip.getAttribute('data-text') !== text) {
         strip.setAttribute('data-text', text);
@@ -312,14 +354,48 @@
       });
       model.items.filter(function (o) { return o.kind !== 'platform'; }).map(function (o) { return { o: o, z: project(o.x, o.y, o.z).z }; })
         .sort(function (a, b) { return b.z - a.z; }).forEach(function (e) { box(e.o); });
+      fly(time, at);
       ctx.textAlign = 'center';
       var ink = g.getComputedStyle(canvas).color;
       model.items.forEach(function (o) {
-        if ((o.kind === 'pod' && W < 560 && picked !== o.id) || (o.kind === 'image' && W < 560 && picked !== o.id)) return;
+        var lit = flight && flight.ids.indexOf(o.id) >= 0;
+        if ((o.kind === 'pod' || o.kind === 'image' || o.kind === 'config') && W < 560 && picked !== o.id && !lit) return;
         var p = o.kind === 'platform' ? project(o.x, o.y - 30, o.z - o.d / 2) : project(o.x, o.y + o.h / 2 + 9, o.z);
         ctx.font = (picked === o.id ? '700 ' : '600 ') + (o.kind === 'pod' ? 10 : 11) + 'px ui-monospace, Consolas, monospace';
         ctx.fillStyle = ink;
         ctx.fillText(o.label.length > 18 ? o.label.slice(0, 17) + '…' : o.label, p.x, p.y);
+      });
+    }
+
+    /* Flies your command through the picture to whatever it changed. */
+    function command(line, failed) {
+      var before = model;
+      refresh();
+      var hit = touched(before, model, line);
+      flight = { start: null, ids: hit.ids, failed: failed, paths: hit.ids.map(function (id) { return route(model, id); }) };
+      var names = hit.ids.map(function (id) { var o = model.items.filter(function (x) { return x.id === id; })[0]; return o ? o.label : ''; }).filter(Boolean).slice(0, 4).join(', ');
+      caption.textContent = '$ ' + line + (failed ? '  ✗ failed' : hit.changed ? '  → changed ' + names : hit.gone.length ? '  → removed ' + hit.gone.slice(0, 3).join(', ') : '  → looked at ' + names);
+      caption.className = 'scene-command' + (failed ? ' bad' : '');
+    }
+    function fly(time, at) {
+      if (!flight) return;
+      if (flight.start === null) flight.start = time;
+      var age = time - flight.start;
+      if (age > 4000) { flight = null; return; }
+      var color = flight.failed ? '#e55353' : '#ffd23f';
+      flight.paths.forEach(function (path) {
+        var pts = path.map(function (id) { return at[id]; }).filter(Boolean);
+        if (pts.length < 2) return;
+        ctx.strokeStyle = color; ctx.lineWidth = 3.5; ctx.globalAlpha = Math.min(1, (4000 - age) / 900);
+        ctx.beginPath(); pts.forEach(function (p, i) { ctx[i ? 'lineTo' : 'moveTo'](p.x, p.y); }); ctx.stroke();
+        var t = still ? 1 : Math.min(1, age / 1400), seg = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1))), k = t * (pts.length - 1) - seg;
+        var x = pts[seg].x + (pts[seg + 1].x - pts[seg].x) * k, y = pts[seg].y + (pts[seg + 1].y - pts[seg].y) * k;
+        ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill();
+        if (t === 1) {
+          var end = pts[pts.length - 1];
+          ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(end.x, end.y, 20 + (still ? 0 : (age / 40) % 16), 0, 7); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       });
     }
 
@@ -369,8 +445,8 @@
     });
     refresh();
     frame = g.requestAnimationFrame(loop);
-    return { stop: function () { alive = false; g.cancelAnimationFrame(frame); } };
+    return { command: command, stop: function () { alive = false; g.cancelAnimationFrame(frame); } };
   }
 
-  g.SCENE = { k8s: k8sModel, docker: dockerModel, linux: linuxModel, view: view };
+  g.SCENE = { k8s: k8sModel, docker: dockerModel, linux: linuxModel, models: MODELS, touched: touched, route: route, withYou: withYou, view: view };
 })(typeof window !== 'undefined' ? window : globalThis);

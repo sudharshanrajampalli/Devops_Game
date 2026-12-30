@@ -137,13 +137,13 @@
   });
 
   /* The 3D view's picture of the cluster and of Docker must stay whole after every task's solution. */
-  test('3D models of every Kubernetes and Docker task', function () {
+  test('3D models and command paths of every task', function () {
     var count = 0;
     g.TOOLS.forEach(function (t) {
-      if (t.id !== 'k8s' && t.id !== 'docker' && t.id !== 'linux') return;
+      assert(g.SCENE.models[t.id], 'no 3D view for ' + t.id);
       t.levels.forEach(function (lv) {
         lv.missions.concat([lv.boss]).forEach(function (m) {
-          var sim = new g.Shell(m.setup), model = g.SCENE[t.id](sim);
+          var sim = new g.Shell(m.setup), build = function () { return g.SCENE.withYou(g.SCENE.models[t.id](sim)); }, model = build();
           function whole() {
             var ids = {};
             model.items.forEach(function (o) {
@@ -155,8 +155,18 @@
             count++;
           }
           whole();
-          (m.solution || []).forEach(function (s) { if (typeof s === 'string') sim.run(s); });
-          model = g.SCENE[t.id](sim); whole();
+          var ran = sim.ran.length, seen = Object.keys(sim.seen).length;
+          build();
+          assert(sim.ran.length === ran && Object.keys(sim.seen).length === seen, m.id + ': drawing changed what the goals see');
+          (m.solution || []).forEach(function (s) {
+            if (typeof s !== 'string') return sim.write(s.write, s.text);
+            var before = model;
+            sim.run(s); model = build();
+            var hit = g.SCENE.touched(before, model, s);
+            assert(hit.ids.length, m.id + ': nothing lights up for ' + s);
+            hit.ids.forEach(function (id) { assert(g.SCENE.route(model, id).length > 1 || id === 'you', m.id + ': no path to ' + id); });
+          });
+          model = build(); whole();
         });
       });
     });

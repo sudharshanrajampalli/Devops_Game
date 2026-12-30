@@ -298,3 +298,5 @@ a.stage:hover, .stage.current { border-color: var(--tool); }
 .scene-info code { display: block; }
 .scene-info .choice { margin-top: .35rem; font-family: var(--mono); font-size: .85rem; }
 .scene-legend { font-size: .75rem; margin: .4rem 0 0; }
+.scene-command { margin: 0 0 .4rem; min-height: 1.4em; font: 600 .8rem var(--mono); color: var(--xp); overflow-wrap: anywhere; }
+.scene-command.bad { color: var(--bad); }

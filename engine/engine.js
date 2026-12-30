@@ -440,6 +440,7 @@
       label.textContent = sim.prompt();
       if (r.edit) openEditor(r.edit);
       var failed = r.out.some(function (o) { return o.err; });
+      if (scene && line.trim()) scene.command(line, failed);
       if (line.trim()) {
         combo = failed ? 0 : combo + 1;
         if (failed) { say('😬', 'That one failed. Read the red line, then try again.', 'bad'); sound([220, 160]); }
@@ -509,7 +510,7 @@
       ]);
     }
     var sceneBox = h('div', { class: 'scene', hidden: true }), scene = null;
-    var type = t && (t.id === 'k8s' || t.id === 'docker' || t.id === 'linux') ? t.id : !t && m.setup && m.setup.k8s ? 'k8s' : null;
+    var type = t ? (window.SCENE.models[t.id] ? t.id : null) : m.setup && m.setup.k8s ? 'k8s' : 'linux';
     function closeScene() { if (scene) scene.stop(); scene = null; }
     var sceneBtn = type ? h('button', { class: 'btn', 'aria-expanded': 'false', onclick: function () {
       sceneBox.hidden = !sceneBox.hidden;
@@ -665,6 +666,7 @@
       try { r = sim.run(line); } catch (e) { r = { out: [{ s: 'The simulator could not run that.', err: true }] }; }
       r.out.forEach(function (o) { if (o.s !== undefined) print(o.s, o.err ? 'err' : null); });
       if (r.clear) log.textContent = '';
+      if (scene) scene.command(line, r.out.some(function (o) { return o.err; }));
       check(); draw();
     }
     function check() {
@@ -814,6 +816,7 @@
       });
       if (r.clear) log.textContent = '';
       if (r.edit) print('The editor is not available during a shift. Copy a good file instead.', 'note');
+      scene.command(line, r.out.some(function (o) { return o.err; }));
       check(); draw();
     }
     function check() {
