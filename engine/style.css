@@ -300,3 +300,20 @@ a.stage:hover, .stage.current { border-color: var(--tool); }
 .scene-legend { font-size: .75rem; margin: .4rem 0 0; }
 .scene-command { margin: 0 0 .4rem; min-height: 1.4em; font: 600 .8rem var(--mono); color: var(--xp); overflow-wrap: anywhere; }
 .scene-command.bad { color: var(--bad); }
+
+/* ---------- 3D and terminal side by side ---------- */
+.console { min-width: 0; }
+#app:has(.with-scene) { max-width: 92rem; }
+.play.with-scene, .patrol.with-scene { grid-template-columns: minmax(0, 1fr); }
+.patrol.with-scene aside { order: -1; }
+@media (min-width: 52rem) {
+  .with-scene section:has(> .scene) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .8rem; align-items: start; }
+  .with-scene .scene { margin-bottom: 0; }
+  .with-scene .log { height: clamp(18rem, 55vh, 30rem); }
+}
+/* narrow screens: a shorter picture, so the terminal stays in sight below it */
+@media (max-width: 51.99rem) {
+  .with-scene .scene canvas { height: 34vh; min-height: 220px; }
+  .with-scene .scene-legend { display: none; }
+  .with-scene .log { height: 11rem; }
+}

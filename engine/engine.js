@@ -514,6 +514,7 @@
     function closeScene() { if (scene) scene.stop(); scene = null; }
     var sceneBtn = type ? h('button', { class: 'btn', 'aria-expanded': 'false', onclick: function () {
       sceneBox.hidden = !sceneBox.hidden;
+      sceneBox.closest('.play').classList.toggle('with-scene', !sceneBox.hidden);
       sceneBtn.setAttribute('aria-expanded', String(!sceneBox.hidden));
       if (sceneBox.hidden) return closeScene();
       scene = window.SCENE.view(sceneBox, { type: type, sim: function () { return sim; }, run: function (c) { run(c); } });
@@ -544,9 +545,10 @@
           h('div', { class: 'actions' }, sceneBtn, tapBtn, hintBtn, ansBtn, h('button', { class: 'btn', onclick: function () { reset(); input.focus(); } }, 'Restart')),
           help),
         h('section', { class: 'term-wrap' },
-          sceneBox, hud,
-          h('div', { class: 'term', onclick: function () { if (!String(window.getSelection())) input.focus({ preventScroll: true }); } }, log, form),
-          keys, tray, editor, result))
+          sceneBox,
+          h('div', { class: 'console' }, hud,
+            h('div', { class: 'term', onclick: function () { if (!String(window.getSelection())) input.focus({ preventScroll: true }); } }, log, form),
+            keys, tray, editor, result)))
     );
     reset();
     if (window.matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
@@ -647,6 +649,7 @@
       if (scene) scene.stop();
       scene = on ? window.SCENE.view(sceneBox, { type: 'k8s', sim: function () { return sim; }, run: function (c) { run(c); } }) : null;
       sceneBox.hidden = !on; floor.hidden = on;
+      sceneBox.closest('.patrol').classList.toggle('with-scene', on);
       mode.textContent = on ? '🗄 Rack view' : '🧊 3D view';
     }
     var mode = h('button', { class: 'btn', onclick: function () { state.flat = !state.flat; save(); show3d(!state.flat); } });
@@ -768,7 +771,7 @@
       h('p', { class: 'lead' }, level ? level.note + ' Fix ' + level.goal + ' incidents before the health runs out.' : 'Incidents never stop. Quick fixes in a row multiply your score.'),
       h('div', { class: 'patrol-top' }, start, mode, h('div', { class: 'health' }, bar), stats),
       h('div', { class: 'patrol' },
-        h('section', {}, sceneBox, floor, h('div', { class: 'term' }, log, form)),
+        h('section', {}, sceneBox, h('div', { class: 'console' }, floor, h('div', { class: 'term' }, log, form))),
         h('aside', {}, alerts)));
     print('Your cluster: ' + Object.keys(sim.patrolCore).join(', ') + '. Try: kubectl get pods', 'note');
     drawAlerts(); draw(); show3d(!state.flat);
@@ -910,8 +913,8 @@
       crumb('rescue', level ? 'Level ' + number + ': ' + level.name : 'Endless shift'),
       h('p', { class: 'lead' }, level ? level.note + ' Fix ' + level.goal + ' incidents before the health runs out.' : 'Incidents never stop. Type commands, or tap a fix for half points.'),
       h('div', { class: 'patrol-top' }, start, h('div', { class: 'health' }, bar), stats),
-      h('div', { class: 'patrol' },
-        h('section', {}, sceneBox, h('div', { class: 'term' }, log, form)),
+      h('div', { class: 'patrol with-scene' },
+        h('section', {}, sceneBox, h('div', { class: 'console' }, h('div', { class: 'term' }, log, form))),
         h('aside', {}, alerts)));
     print('Services here: nginx, api, postgres. Use sudo for changes. Try: systemctl --failed', 'note');
     var scene = window.SCENE.view(sceneBox, { type: 'linux', sim: function () { return sim; }, run: run });
