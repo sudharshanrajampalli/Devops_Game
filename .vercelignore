@@ -1,0 +1,7 @@
+# Only the website goes to Vercel: apps, tests and tooling stay on this computer.
+*
+!index.html
+!engine
+!tools
+!content
+!vendor
