@@ -267,5 +267,51 @@
     return b.done('prom', insights);
   }
 
-  Object.assign(g.SCENE.models, { git: gitModel, jenkins: jenkinsModel, actions: actionsModel, terraform: terraformModel, aws: awsModel, monitoring: monitoringModel });
+  function ansibleModel(sim) {
+    var b = builder(), before = JSON.stringify(sim.seen);
+    var inv = sim.ainventory(), play = sim.isFile('site.yml') ? sim.aplaybook('site.yml') : { error: 'none' };
+    /* drawing the picture must not count as the learner reading the files */
+    var was = JSON.parse(before);
+    Object.keys(sim.seen).forEach(function (k) { if (!(k in was)) delete sim.seen[k]; });
+    var hosts = inv.error ? [] : inv.groups.all.slice(0, 8), last = sim.ans.last;
+    b.floor('ctl', 'Control node', -280, 150, 'Your machine. Ansible runs here and reaches the servers over SSH. The servers need no agent.');
+    b.floor('fleet', 'Managed servers', 120, 400, 'The servers in your inventory.');
+    b.put({ id: 'control', label: 'Ansible', kind: 'control', x: -280, y: 50, w: 70, h: 60, d: 60, info: ['Runs your commands and playbooks, one task at a time on every chosen server.'], commands: ['ansible all -i inventory.ini -m ping'] });
+    b.put({ id: 'inventory', label: 'inventory', kind: 'config', x: -330, y: 40, z: -75, w: 34, h: 42, d: 14, state: inv.error ? 'bad' : 'ok',
+      info: [inv.error ? 'No readable inventory.' : 'The list of servers and groups: ' + Object.keys(inv.groups).join(', ') + '.'], commands: ['ansible-inventory -i inventory.ini --graph'] });
+    b.link('inventory', 'control', 'ok', 'config');
+    if (sim.isFile('site.yml')) {
+      var tasks = play.error ? [] : play.plays.reduce(function (all, p) { return all.concat(p.tasks); }, []);
+      var broken = play.error && !!sim.text('site.yml').trim();
+      b.put({ id: 'playbook', label: 'site.yml', kind: 'config', x: -330, y: 112, z: 75, w: 34, h: 42, d: 14, state: broken ? 'bad' : tasks.length ? 'ok' : 'off',
+        info: [broken ? 'The playbook does not load.' : 'The playbook: ' + tasks.length + ' tasks.'], commands: ['ansible-playbook -i inventory.ini site.yml --check'] });
+      b.link('playbook', 'control', broken ? 'bad' : 'ok', 'config');
+      tasks.slice(0, 6).forEach(function (x, i) {
+        b.put({ id: 'task:' + i, label: String(i + 1), kind: 'image', x: -230 + (i % 2) * 34, y: 18 + Math.floor(i / 2) * 20, z: 90, w: 28, h: 14, d: 28, info: ['Task ' + (i + 1) + ': ' + (x.t.name || x.mod) + ' (module ' + x.mod + ').'] });
+      });
+    }
+    var down = 0, installed = 0;
+    hosts.forEach(function (name, i) {
+      var h = sim.ahost(name), vars = inv.vars[name] || {}, x = -30 + (i % 4) * 100, z = i < 4 ? -45 : 65;
+      var dead = h.down || !!(h.ip && vars.ansible_host && h.ip !== vars.ansible_host), stopped = Object.keys(h.services).filter(function (s) { return !h.services[s].running; });
+      var groups = Object.keys(inv.groups).filter(function (n) { return n !== 'all' && inv.groups[n].indexOf(name) >= 0; });
+      var pkgs = Object.keys(h.packages), files = Object.keys(h.files);
+      if (dead) down++;
+      installed += pkgs.length;
+      b.put({ id: 'host:' + name, label: name, kind: 'pod', x: x, y: 30, z: z, w: 60, h: 40, d: 50, state: dead ? 'bad' : stopped.length ? 'wait' : 'ok',
+        info: [name + (dead ? ': unreachable.' : ' in ' + (groups.join(', ') || 'no group') + '.'), 'Packages: ' + (pkgs.join(', ') || 'none'), 'Stopped services: ' + (stopped.join(', ') || 'none'), 'Files: ' + (files.join(', ') || 'none') + '. Users added: ' + (Object.keys(h.users).join(', ') || 'none')],
+        commands: ['ansible ' + name + ' -i inventory.ini -m ping'] });
+      b.link('control', 'host:' + name, dead ? 'bad' : 'ok', last && last.recap[name] && last.recap[name].changed ? 'traffic' : 'app');
+      Object.keys(h.services).slice(0, 3).forEach(function (s, n) {
+        var on = h.services[s].running;
+        b.put({ id: 'svc:' + name + ':' + s, label: s, kind: 'pod', x: x, y: 62 + n * 22, z: z, w: 40, h: 16, d: 32, state: on ? 'ok' : 'bad', info: [s + ' on ' + name + (on ? ' is running.' : ' is stopped.') + (h.services[s].enabled ? ' It starts at boot.' : ' It does not start at boot.')] });
+      });
+    });
+    var insights = [hosts.length + ' servers', installed + ' packages installed', sim.ans.runs.length + ' playbook runs'];
+    if (last) insights.push('last run: ' + last.changed + ' changed' + (last.check ? ' (check only)' : ''));
+    if (down) insights.push('⚠ ' + down + ' unreachable');
+    return b.done('control', insights);
+  }
+
+  Object.assign(g.SCENE.models, { ansible: ansibleModel, git: gitModel, jenkins: jenkinsModel, actions: actionsModel, terraform: terraformModel, aws: awsModel, monitoring: monitoringModel });
 })(typeof window !== 'undefined' ? window : globalThis);

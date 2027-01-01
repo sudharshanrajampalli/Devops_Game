@@ -173,6 +173,7 @@
         h('span', { class: 'xp', title: r.next ? (r.next[0] - state.xp) + ' XP to ' + r.next[1] : 'Top rank' }, state.xp + ' XP'),
         h('span', { class: 'streak', title: 'Daily streak' }, liveStreak() + '-day streak'),
         h('a', { href: '#progress' }, 'Progress'),
+        h('a', { href: '#signin' }, window.AUTH.user() ? '👤 ' + window.AUTH.user().name.split(' ')[0] : 'Sign in'),
         h('button', { type: 'button', class: 'mute', 'aria-pressed': state.mute ? 'true' : 'false', 'aria-label': 'Mute sounds', onclick: function () { state.mute = !state.mute; save(); header(); } }, state.mute ? '🔇' : '🔊')),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Progress to next rank', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 },
         h('i', { style: 'width:' + pct + '%' }))
@@ -220,11 +221,12 @@
     actions: '"gh run approve" does not exist in the real gh: approve with the Review deployments button on GitHub. Actions are imitated, not run.',
     terraform: 'IDs are made up, force-unlock does not ask to confirm, and only a few resource types exist.',
     aws: 'Some commands need fewer options here than on real AWS (for example, a real database also needs a username, password and storage, and target groups use ARNs and a VPC ID). Check the AWS CLI reference before running them for real.',
-    monitoring: 'A small part of PromQL, and a simplified log search.'
+    monitoring: 'A small part of PromQL, and a simplified log search.',
+    ansible: 'Servers are pretend, only common modules work, roles are read from the roles folder, and vault here only hides the text: it is not real encryption.'
   };
   /* ---------- game look ---------- */
   var LOOK = { linux: ['🐧', '#e0a100'], git: ['🌿', '#e2582f'], k8s: ['☸️', '#3a6fe0'], docker: ['🐳', '#1593d6'], jenkins: ['🤵', '#c2463c'],
-    actions: ['⚡', '#7d55d9'], terraform: ['🏗️', '#8a4fd0'], aws: ['☁️', '#e07b00'], monitoring: ['📈', '#1e9e6a'] };
+    actions: ['⚡', '#7d55d9'], terraform: ['🏗️', '#8a4fd0'], aws: ['☁️', '#e07b00'], ansible: ['🅰️', '#d03a3a'], monitoring: ['📈', '#1e9e6a'] };
   var WAVE = [0, 0.7, 1, 0.7, 0, -0.7, -1, -0.7];
   function look(t) { return LOOK[t.id] || ['🎮', '#0b6e8f']; }
   function theme(t) { return '--tool:' + look(t)[1]; }
@@ -1165,6 +1167,7 @@
     window.scrollTo(0, 0);
     header();
     if (p[0] === 'progress') return progress();
+    if (p[0] === 'signin') return window.AUTH.page({ h: h, view: view, crumb: crumb, changed: header }, p[1]);
     if (p[0] === 'patrol') {
       if (p[1] === 'shift') return patrol(0);
       return window.PATROL.LEVELS[p[1] - 1] ? patrol(Number(p[1])) : patrolHub();

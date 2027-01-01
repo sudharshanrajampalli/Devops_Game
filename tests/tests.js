@@ -190,6 +190,16 @@
     });
   });
 
+  test('sign-in form checks and messages', function () {
+    var a = g.AUTH, f = { name: 'Asha', email: 'asha@example.com', password: 'longenough' };
+    assert(a.check('signup', f) === null && a.check('signin', f) === null && a.check('reset', { email: f.email }) === null);
+    assert(a.check('signup', { email: f.email, password: f.password }), 'name is needed');
+    assert(a.check('signin', { email: 'nope', password: 'x' }), 'bad email');
+    assert(a.check('signup', { name: 'A', email: f.email, password: 'short' }), 'short password');
+    assert(a.message('EMAIL_NOT_FOUND') === a.message('INVALID_PASSWORD'), 'must not reveal which was wrong');
+    assert(a.message('WEAK_PASSWORD : at least 6').indexOf('8 characters') >= 0);
+  });
+
   /* Random junk must never throw. */
   test('fuzz', function () {
     var bits = ['ls', 'cd', 'cat', 'rm', 'cp', 'mv', 'mkdir', 'echo', 'grep', 'find', 'chmod', 'sudo', 'git', 'kubectl', 'docker', 'terraform', 'aws', 'gh', 'jenkins-cli', 'promtool', 'helm', 'systemctl',

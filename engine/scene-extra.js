@@ -21,6 +21,7 @@
   }
 
   var EXTRA = {
+    ansible: function () {},
     git: function (sim, t) {
       var r = sim.repo(sim.cwd) || sim.git.repos[Object.keys(sim.git.repos)[0]];
       if (!r) return;
@@ -128,6 +129,7 @@
 
   /* Each step: the start of a part's id, and what to say about it. Missing parts are skipped. */
   var TOURS = {
+    ansible: [['you', 'You type an ansible command.'], ['control', 'Ansible runs it from the control node.'], ['inventory', 'The inventory says which servers.'], ['playbook', 'A playbook lists what they should look like.'], ['task:', 'Tasks run in order.'], ['host:', 'Each server is reached over SSH and changed only if needed.'], ['svc:', 'Services end up running.']],
     git: [['work:', 'You edit files in the working folder.'], ['stage', 'git add puts chosen changes in the staging area.'], ['commit:', 'git commit saves them as a snapshot in your repository.'], ['head', 'HEAD shows which commit and branch you are on.'], ['remote', 'git push shares your commits with the team.']],
     k8s: [['you', 'kubectl sends your request to the cluster.'], ['cp:api', 'The API server checks it.'], ['cp:etcd', 'etcd stores what you want.'], ['dep:', 'A Deployment keeps the right number of copies.'], ['cp:sched', 'The scheduler picks a node for each new pod.'], ['pod:', 'The pod runs your container.'], ['svc:', 'A Service gives the pods one stable address.'], ['users', 'Users reach your app through the Service.']],
     docker: [['you', 'The docker command talks to the engine.'], ['engine', 'The engine does the work.'], ['registry', 'Images come from a registry.'], ['img:', 'An image is a template made of layers.'], ['c:', 'A container is a running copy of an image.'], ['port:', 'A published port lets outside traffic in.'], ['vol:', 'A volume keeps data after the container is gone.']],
@@ -139,7 +141,7 @@
     monitoring: [['target:', 'A target exposes numbers.'], ['prom', 'Prometheus collects them.'], ['grafana', 'Grafana draws them.'], ['alert:', 'A rule turns a bad number into an alert.'], ['manager', 'Alertmanager decides who to tell.'], ['you:phone', 'The person on call gets the message.']]
   };
 
-  var SHAPES = [[/^(vol:|cp:etcd|rds:|s3:|logs$|disk$)/, 'cylinder'], [/^(commit:|origin:)/, 'sphere'], [/^(work:|index:|file:|code:|Jenkinsfile|file$|ConfigMap:|Secret:)/, 'doc']];
+  var SHAPES = [[/^(vol:|cp:etcd|rds:|s3:|logs$|disk$)/, 'cylinder'], [/^(commit:|origin:)/, 'sphere'], [/^(inventory$|playbook$|work:|index:|file:|code:|Jenkinsfile|file$|ConfigMap:|Secret:)/, 'doc']];
 
   Object.keys(EXTRA).forEach(function (type) {
     var base = M[type];
